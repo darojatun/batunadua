@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BATUNADUA · Link Monitor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bg:#060B14;
+    --bg-grid: rgba(255,255,255,0.025);
+    --panel:#0D1526;
+    --panel-2:#111B30;
+    --line:#1D2A44;
+    --text:#E8EEF9;
+    --muted:#6C7A99;
+    --muted-2:#4A5678;
+    --rx:#37E4C8;
+    --rx-dim: rgba(55,228,200,0.12);
+    --tx:#FFA53E;
+    --tx-dim: rgba(255,165,62,0.12);
+    --danger:#FF5D6C;
+    --ok:#37E4C8;
+    --radius:14px;
+    --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    --sans: 'Space Grotesk', ui-sans-serif, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+
+  body{
+    background:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(55,228,200,0.07), transparent 60%),
+      radial-gradient(ellipse 900px 500px at 90% 10%, rgba(255,165,62,0.06), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    min-height:100vh;
+    padding:28px 20px 60px;
+    background-attachment:fixed;
+  }
+
+  /* faint scanline / grid texture, purely atmospheric */
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(var(--bg-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+    background-size: 42px 42px;
+    pointer-events:none;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, black 40%, transparent 100%);
+    z-index:0;
+  }
+
+  .wrap{max-width:1080px;margin:0 auto;position:relative;z-index:1;}
+
+  /* ---------- header ---------- */
+  header{
+    display:flex; align-items:flex-end; justify-content:space-between;
+    flex-wrap:wrap; gap:16px;
+    margin-bottom:26px;
+    border-bottom:1px solid var(--line);
+    padding-bottom:18px;
+  }
+  .callsign{
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .callsign .eyebrow{
+    font-family:var(--mono);
+    font-size:11px; letter-spacing:.28em; text-transform:uppercase;
+    color:var(--muted);
+  }
+  .callsign h1{
+    margin:0; font-size:clamp(26px,4vw,38px); font-weight:700;
+    letter-spacing:.01em;
+    display:flex; align-items:center; gap:12px;
+  }
+  .callsign h1 .dot{
+    width:10px;height:10px;border-radius:50%;
+    background:var(--ok); box-shadow:0 0 0 4px var(--rx-dim);
+    animation: pulse 2s ease-in-out infinite;
+    flex-shrink:0;
+  }
+  .callsign h1 .dot.offline{
+    background:var(--danger); box-shadow:0 0 0 4px rgba(255,93,108,0.15);
+    animation:none;
+  }
+  @keyframes pulse{
+    0%,100%{ box-shadow:0 0 0 4px var(--rx-dim); }
+    50%{ box-shadow:0 0 0 8px transparent; }
+  }
+
+  .status-panel{
+    text-align:right; font-family:var(--mono);
+  }
+  .status-panel .clock{
+    font-size:20px; font-weight:600; letter-spacing:.02em; color:var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .status-panel .updated{
+    font-size:11px; color:var(--muted); margin-top:4px;
+    text-transform:uppercase; letter-spacing:.12em;
+  }
+  .status-panel .updated span{color:var(--muted-2);}
+
+  /* ---------- hero readouts ---------- */
+  .hero{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap:16px;
+    margin-bottom:18px;
+  }
+  @media (max-width:620px){ .hero{grid-template-columns:1fr;} }
+
+  .readout{
+    background:linear-gradient(180deg, var(--panel-2), var(--panel));
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:22px 24px;
+    position:relative;
+    overflow:hidden;
+  }
+  .readout::after{
+    content:"";
+    position:absolute; left:0; right:0; bottom:0; height:2px;
+  }
+  .readout.rx::after{ background:linear-gradient(90deg, transparent, var(--rx), transparent); }
+  .readout.tx::after{ background:linear-gradient(90deg, transparent, var(--tx), transparent); }
+
+  .readout .label{
+    font-family:var(--mono); font-size:11px; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--muted); display:flex; align-items:center; gap:8px;
+  }
+  .readout.rx .label::before{ content:"↓"; color:var(--rx); font-size:14px; }
+  .readout.tx .label::before{ content:"↑"; color:var(--tx); font-size:14px; }
+
+  .readout .value{
+    font-family:var(--mono); font-weight:700;
+    font-size:clamp(34px,6vw,52px);
+    line-height:1.15; margin-top:6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .readout.rx .value{ color:var(--rx); text-shadow:0 0 22px var(--rx-dim); }
+  .readout.tx .value{ color:var(--tx); text-shadow:0 0 22px var(--tx-dim); }
+  .readout .value .unit{ font-size:.45em; color:var(--muted); margin-left:6px; font-weight:500; }
+
+  .readout .peak{
+    margin-top:10px; font-family:var(--mono); font-size:11.5px; color:var(--muted-2);
+    letter-spacing:.04em;
+  }
+  .readout .peak b{ color:var(--muted); font-weight:600; }
+
+  /* ---------- waveform (signature element) ---------- */
+  .scope{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:16px 18px 10px;
+    margin-bottom:18px;
+    position:relative;
+  }
+  .scope .scope-head{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:6px;
+  }
+  .scope .scope-title{
+    font-family:var(--mono); font-size:11px; letter-spacing:.2em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  .scope .legend{ display:flex; gap:16px; font-family:var(--mono); font-size:11px; color:var(--muted); }
+  .scope .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .scope .legend i{ width:10px;height:2px;display:inline-block; }
+  .scope .legend .rx-i{ background:var(--rx); box-shadow:0 0 6px var(--rx); }
+  .scope .legend .tx-i{ background:var(--tx); box-shadow:0 0 6px var(--tx); }
+  canvas#scope{ width:100%; height:180px; display:block; border-radius:8px; }
+
+  /* ---------- interface cards ---------- */
+  .grid-title{
+    font-family:var(--mono); font-size:11px; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--muted); margin:26px 2px 10px;
+  }
+  .ifaces{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(230px,1fr));
+    gap:14px;
+  }
+  .iface-card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:16px 18px;
+  }
+  .iface-card .name{
+    font-family:var(--mono); font-weight:600; font-size:14px;
+    color:var(--text); display:flex; align-items:center; gap:8px;
+  }
+  .iface-card .name::before{
+    content:""; width:7px;height:7px;border-radius:50%; background:var(--ok); flex-shrink:0;
+  }
+  .iface-card .rows{ margin-top:12px; display:flex; flex-direction:column; gap:6px; }
+  .iface-card .row{ display:flex; justify-content:space-between; align-items:baseline; font-family:var(--mono); }
+  .iface-card .row .k{ font-size:11px; color:var(--muted); letter-spacing:.08em; }
+  .iface-card .row .v{ font-size:15px; font-weight:600; font-variant-numeric: tabular-nums; }
+  .iface-card .row.rx .v{ color:var(--rx); }
+  .iface-card .row.tx .v{ color:var(--tx); }
+  .iface-card .spark{ width:100%; height:36px; margin-top:12px; display:block; }
+
+  footer{
+    margin-top:34px; text-align:center;
+    font-family:var(--mono); font-size:11px; color:var(--muted-2);
+    letter-spacing:.06em;
+  }
+
+  /* ---------- status sistem ---------- */
+  :root{ --sys:#8B9DFF; --sys-dim: rgba(139,157,255,0.12); }
+  .status-grid{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:14px;
+  }
+  @media (max-width:820px){ .status-grid{grid-template-columns:repeat(2,1fr);} }
+  @media (max-width:420px){ .status-grid{grid-template-columns:1fr;} }
+
+  .status-card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:16px 18px;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .status-card .s-label{
+    font-family:var(--mono); font-size:11px; letter-spacing:.16em;
+    text-transform:uppercase; color:var(--muted);
+    display:flex; align-items:center; gap:8px;
+  }
+  .status-card .s-label i{
+    width:7px;height:7px;border-radius:50%; background:var(--sys); flex-shrink:0;
+    box-shadow:0 0 6px var(--sys);
+  }
+  .status-card .s-value{
+    font-family:var(--mono); font-weight:700; font-size:30px; line-height:1;
+    font-variant-numeric: tabular-nums;
+    color:var(--text);
+  }
+  .status-card .s-value .s-unit{
+    font-size:.5em; color:var(--muted); font-weight:500; margin-left:4px;
+  }
+  .status-card .s-bar{
+    width:100%; height:6px; border-radius:4px; background:rgba(255,255,255,0.06);
+    overflow:hidden;
+  }
+  .status-card .s-bar-fill{
+    height:100%; border-radius:4px; width:0%;
+    background:var(--sys);
+    transition: width .5s ease, background .5s ease;
+  }
+  .status-card .s-sub{
+    font-family:var(--mono); font-size:11px; color:var(--muted-2);
+  }
+
+  .empty-state{
+    text-align:center; padding:60px 20px; color:var(--muted);
+    font-family:var(--mono); font-size:13px; letter-spacing:.04em;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .callsign h1 .dot{ animation:none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="callsign">
+      <div class="eyebrow">Node Batunadua &middot; Live MQTT (WSS)</div>
+      <h1><span class="dot" id="statusDot"></span>BATUNADUA</h1>
+    </div>
+    <div class="status-panel">
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="updated" id="updatedLabel">menunggu data <span>rate.json</span>…</div>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="readout rx">
+      <div class="label">Total Downlink · RX</div>
+      <div class="value" id="rxTotal">0<span class="unit">Mbps</span></div>
+      <div class="peak">Puncak sesi <b id="rxPeak">0 Mbps</b> &middot; gabungan <b id="rxIfaceCount">0</b> interface</div>
+    </div>
+    <div class="readout tx">
+      <div class="label">Total Uplink · TX</div>
+      <div class="value" id="txTotal">0<span class="unit">Mbps</span></div>
+      <div class="peak">Puncak sesi <b id="txPeak">0 Mbps</b> &middot; gabungan <b id="txIfaceCount">0</b> interface</div>
+    </div>
+  </div>
+
+  <div class="scope">
+    <div class="scope-head">
+      <div class="scope-title">Live Throughput</div>
+      <div class="legend">
+        <span><i class="rx-i"></i>RX</span>
+        <span><i class="tx-i"></i>TX</span>
+      </div>
+    </div>
+    <canvas id="scope"></canvas>
+  </div>
+
+  <div class="grid-title">Interface</div>
+  <div class="ifaces" id="ifaceGrid">
+    <div class="empty-state">Belum ada data interface.</div>
+  </div>
+
+  <div class="grid-title">Status Sistem</div>
+  <div class="status-grid">
+    <div class="status-card">
+      <div class="s-label"><i></i>CPU Usage</div>
+      <div class="s-value" id="cpuValue">0<span class="s-unit">%</span></div>
+      <div class="s-bar"><div class="s-bar-fill" id="cpuBar"></div></div>
+    </div>
+    <div class="status-card">
+      <div class="s-label"><i></i>Memory Usage</div>
+      <div class="s-value" id="memValue">0<span class="s-unit">%</span></div>
+      <div class="s-bar"><div class="s-bar-fill" id="memBar"></div></div>
+    </div>
+    <div class="status-card">
+      <div class="s-label"><i></i>Hotspot Active</div>
+      <div class="s-value" id="hotspotValue">0<span class="s-unit">user</span></div>
+      <div class="s-sub">Sesi aktif saat ini</div>
+    </div>
+    <div class="status-card">
+      <div class="s-label"><i></i>PPP Active</div>
+      <div class="s-value" id="pppValue">0<span class="s-unit">sesi</span></div>
+      <div class="s-sub">PPPoE / PPP session aktif</div>
+    </div>
+  </div>
+
+  <footer>SITE <span id="siteName">batunadua</span> &nbsp;·&nbsp; MQTT <span id="footerHost">EMQX</span> &nbsp;·&nbsp; TOPIC mikrotik/batunadua/rate</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Konfigurasi koneksi MQTT (WSS) ----------
+  const MQTT_HOST  = "i1792246.ala.asia-southeast1.emqxsl.com";
+  const MQTT_PORT  = 8084;
+  const MQTT_PATH  = "/mqtt";
+  const MQTT_URL   = `wss://${MQTT_HOST}:${MQTT_PORT}${MQTT_PATH}`;
+  const MQTT_USER  = "mikrotik";
+  const MQTT_PASS  = "12345678";
+  const MQTT_TOPIC = "mikrotik/batunadua/info";
+
+  const STALE_AFTER_MS = 15000; // tandai offline kalau tidak ada pesan > 15s
+  const HISTORY_LEN = 60;
+
+  const el = {
+    dot: document.getElementById('statusDot'),
+    clock: document.getElementById('clock'),
+    updated: document.getElementById('updatedLabel'),
+    rxTotal: document.getElementById('rxTotal'),
+    txTotal: document.getElementById('txTotal'),
+    rxPeak: document.getElementById('rxPeak'),
+    txPeak: document.getElementById('txPeak'),
+    ifaceGrid: document.getElementById('ifaceGrid'),
+    siteName: document.getElementById('siteName'),
+    rxIfaceCount: document.getElementById('rxIfaceCount'),
+    txIfaceCount: document.getElementById('txIfaceCount'),
+    cpuValue: document.getElementById('cpuValue'),
+    cpuBar: document.getElementById('cpuBar'),
+    memValue: document.getElementById('memValue'),
+    memBar: document.getElementById('memBar'),
+    hotspotValue: document.getElementById('hotspotValue'),
+    pppValue: document.getElementById('pppValue'),
+    scope: document.getElementById('scope'),
+  };
+
+  const state = {
+    lastSeen: 0,
+    rxHistory: [],
+    txHistory: [],
+    rxPeak: 0,
+    txPeak: 0,
+    perIface: {}, // name -> {rx:[], tx:[]}
+  };
+
+  // ---------- helpers ----------
+  function fmtRate(bps){
+    if (bps === null || bps === undefined || isNaN(bps)) return {n:"0", u:"Mbps"};
+    const abs = Math.abs(bps);
+    if (abs >= 1e9) return {n:(bps/1e9).toFixed(2), u:"Gbps"};
+    if (abs >= 1e6) return {n:(bps/1e6).toFixed(2), u:"Mbps"};
+    if (abs >= 1e3) return {n:(bps/1e3).toFixed(1), u:"Kbps"};
+    return {n:String(Math.round(bps)), u:"bps"};
+  }
+
+  function pad(n){ return n < 10 ? "0"+n : ""+n; }
+
+  function tickClock(){
+    const d = new Date();
+    el.clock.textContent = pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+  }
+  setInterval(tickClock, 1000);
+  tickClock();
+
+  // ---------- scope (dual waveform canvas) ----------
+  const ctx = el.scope.getContext('2d');
+  function resizeCanvas(canvas){
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, rect.width * dpr);
+    canvas.height = Math.max(1, rect.height * dpr);
+    const c = canvas.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    return {w: rect.width, h: rect.height};
+  }
+
+  function drawScope(){
+    const {w,h} = resizeCanvas(el.scope);
+    ctx.clearRect(0,0,w,h);
+
+    // baseline grid
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for(let i=1;i<4;i++){
+      const y = (h/4)*i;
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke();
+    }
+
+    const maxVal = Math.max(1, state.rxPeak, state.txPeak, ...state.rxHistory, ...state.txHistory);
+
+    function drawLine(data, color, glow){
+      if (data.length < 2) return;
+      ctx.beginPath();
+      const stepX = w / (HISTORY_LEN - 1);
+      const startIdx = HISTORY_LEN - data.length;
+      data.forEach((v,i)=>{
+        const x = (startIdx + i) * stepX;
+        const y = h - (v / maxVal) * (h*0.88) - 4;
+        if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      });
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    drawLine(state.txHistory, "#FFA53E", "rgba(255,165,62,0.6)");
+    drawLine(state.rxHistory, "#37E4C8", "rgba(55,228,200,0.6)");
+  }
+
+  window.addEventListener('resize', drawScope);
+
+  // ---------- sparkline for iface cards ----------
+  function drawSpark(canvas, data, color){
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1,rect.width*dpr);
+    canvas.height = Math.max(1,rect.height*dpr);
+    const c = canvas.getContext('2d');
+    c.setTransform(dpr,0,0,dpr,0,0);
+    c.clearRect(0,0,rect.width,rect.height);
+    if (data.length < 2) return;
+    const max = Math.max(1, ...data);
+    const stepX = rect.width / (data.length - 1);
+    c.beginPath();
+    data.forEach((v,i)=>{
+      const x = i*stepX;
+      const y = rect.height - (v/max)*(rect.height*0.85) - 2;
+      if (i===0) c.moveTo(x,y); else c.lineTo(x,y);
+    });
+    c.strokeStyle = color;
+    c.lineWidth = 1.6;
+    c.stroke();
+  }
+
+  // ---------- render ----------
+  function renderIfaces(list){
+    if (!list || !list.length){
+      el.ifaceGrid.innerHTML = '<div class="empty-state">Belum ada data interface.</div>';
+      return;
+    }
+    el.ifaceGrid.innerHTML = "";
+    list.forEach(item=>{
+      const name = item.name || "iface";
+      if (!state.perIface[name]) state.perIface[name] = {rx:[], tx:[]};
+      const hist = state.perIface[name];
+      hist.rx.push(item.rx_bps||0); if (hist.rx.length>HISTORY_LEN) hist.rx.shift();
+      hist.tx.push(item.tx_bps||0); if (hist.tx.length>HISTORY_LEN) hist.tx.shift();
+
+      const rx = fmtRate(item.rx_bps);
+      const tx = fmtRate(item.tx_bps);
+
+      const card = document.createElement('div');
+      card.className = 'iface-card';
+      card.innerHTML = `
+        <div class="name">${name}</div>
+        <div class="rows">
+          <div class="row rx"><span class="k">RX</span><span class="v">${rx.n} ${rx.u}</span></div>
+          <div class="row tx"><span class="k">TX</span><span class="v">${tx.n} ${tx.u}</span></div>
+        </div>
+        <canvas class="spark"></canvas>
+      `;
+      el.ifaceGrid.appendChild(card);
+      const sparkCanvas = card.querySelector('.spark');
+      // draw both rx (cyan) and tx (amber) overlaid, rx first as base
+      requestAnimationFrame(()=>{
+        drawSpark(sparkCanvas, hist.rx, "#37E4C8");
+        const c2 = sparkCanvas.getContext('2d');
+        // overlay tx without clearing
+        const rect = sparkCanvas.getBoundingClientRect();
+        if (hist.tx.length>1){
+          const max = Math.max(1, ...hist.rx, ...hist.tx);
+          const stepX = rect.width/(hist.tx.length-1);
+          c2.beginPath();
+          hist.tx.forEach((v,i)=>{
+            const x=i*stepX, y= rect.height - (v/max)*(rect.height*0.85) - 2;
+            if(i===0) c2.moveTo(x,y); else c2.lineTo(x,y);
+          });
+          c2.strokeStyle = "#FFA53E";
+          c2.lineWidth = 1.6;
+          c2.stroke();
+        }
+      });
+    });
+  }
+
+  function barColor(pct){
+    if (pct >= 85) return "#FF5D6C";      // danger
+    if (pct >= 60) return "#FFA53E";      // warning (pakai warna tx)
+    return "#8B9DFF";                     // normal (violet sistem)
+  }
+
+  function renderSystem(sys){
+    sys = sys || {};
+    const cpu = Math.max(0, Math.min(100, sys.cpu_load || 0));
+    const mem = Math.max(0, Math.min(100, sys.mem_used_pct || 0));
+
+    el.cpuValue.innerHTML = cpu + '<span class="s-unit">%</span>';
+    el.cpuBar.style.width = cpu + '%';
+    el.cpuBar.style.background = barColor(cpu);
+
+    el.memValue.innerHTML = mem + '<span class="s-unit">%</span>';
+    el.memBar.style.width = mem + '%';
+    el.memBar.style.background = barColor(mem);
+
+    el.hotspotValue.innerHTML = (sys.hotspot_active || 0) + '<span class="s-unit">user</span>';
+    el.pppValue.innerHTML = (sys.ppp_active || 0) + '<span class="s-unit">sesi</span>';
+  }
+
+  function applyData(data){
+    const interfaces = data.interfaces || [];
+    const rxSum = interfaces.reduce((s,i)=>s+(i.rx_bps||0),0);
+    const txSum = interfaces.reduce((s,i)=>s+(i.tx_bps||0),0);
+
+    state.rxHistory.push(rxSum); if (state.rxHistory.length>HISTORY_LEN) state.rxHistory.shift();
+    state.txHistory.push(txSum); if (state.txHistory.length>HISTORY_LEN) state.txHistory.shift();
+    state.rxPeak = Math.max(state.rxPeak, rxSum);
+    state.txPeak = Math.max(state.txPeak, txSum);
+
+    const rxF = fmtRate(rxSum), txF = fmtRate(txSum);
+    el.rxTotal.innerHTML = rxF.n + '<span class="unit">' + rxF.u + '</span>';
+    el.txTotal.innerHTML = txF.n + '<span class="unit">' + txF.u + '</span>';
+    const rxPF = fmtRate(state.rxPeak), txPF = fmtRate(state.txPeak);
+    el.rxPeak.textContent = rxPF.n + ' ' + rxPF.u;
+    el.txPeak.textContent = txPF.n + ' ' + txPF.u;
+    el.rxIfaceCount.textContent = interfaces.length;
+    el.txIfaceCount.textContent = interfaces.length;
+
+    if (data.site) el.siteName.textContent = data.site;
+
+    renderIfaces(interfaces);
+    renderSystem(data.system);
+    drawScope();
+
+    state.lastSeen = Date.now();
+    el.dot.classList.remove('offline');
+    el.updated.innerHTML = 'update terakhir <span>' + (data.timestamp || new Date().toLocaleTimeString()) + '</span>';
+  }
+
+  function markOffline(text){
+    el.dot.classList.add('offline');
+    el.updated.innerHTML = '<span>' + (text || 'terputus dari broker MQTT') + '</span>';
+  }
+
+  // Payload MQTT harusnya selalu 1 pesan bersih, tapi tetap dijaga
+  // seandainya ada payload nyasar/gabung.
+  function extractLatestJson(text){
+    text = text.trim();
+    try{ return JSON.parse(text); }catch(e){ /* lanjut ke fallback */ }
+
+    let end = text.lastIndexOf('}');
+    while(end >= 0){
+      let depth = 0;
+      for(let i = end; i >= 0; i--){
+        const ch = text[i];
+        if (ch === '}') depth++;
+        else if (ch === '{'){
+          depth--;
+          if (depth === 0){
+            const candidate = text.slice(i, end + 1);
+            try{ return JSON.parse(candidate); }
+            catch(e){ break; }
+          }
+        }
+      }
+      end = text.lastIndexOf('}', end - 1);
+    }
+    throw new Error('Payload MQTT bukan JSON valid');
+  }
+
+  // ---------- Koneksi MQTT langsung dari browser (WSS) ----------
+  function connectMqtt(){
+    el.updated.innerHTML = '<span>menyambungkan ke broker MQTT…</span>';
+
+    const client = mqtt.connect(MQTT_URL, {
+      username: MQTT_USER,
+      password: MQTT_PASS,
+      clientId: 'batunadua-dashboard-' + Math.random().toString(16).slice(2),
+      clean: true,
+      reconnectPeriod: 3000,
+      connectTimeout: 8000,
+    });
+
+    client.on('connect', () => {
+      el.dot.classList.remove('offline');
+      el.updated.innerHTML = '<span>terhubung, menunggu data pertama…</span>';
+      client.subscribe(MQTT_TOPIC, { qos: 0 }, (err) => {
+        if (err) markOffline('gagal subscribe topic MQTT');
+      });
+    });
+
+    client.on('message', (topic, payload) => {
+      try{
+        const data = extractLatestJson(payload.toString());
+        applyData(data);
+      }catch(e){ /* payload rusak, abaikan, tunggu pesan berikutnya */ }
+    });
+
+    client.on('reconnect', () => {
+      el.dot.classList.add('offline');
+      el.updated.innerHTML = '<span>koneksi terputus, mencoba ulang…</span>';
+    });
+
+    client.on('close', () => markOffline('koneksi ke broker tertutup'));
+    client.on('error', (err) => markOffline('error koneksi MQTT'));
+  }
+
+  setInterval(()=>{
+    if (state.lastSeen !== 0 && Date.now() - state.lastSeen > STALE_AFTER_MS) {
+      markOffline('data tidak update, kemungkinan publisher berhenti');
+    }
+  }, 3000);
+
+  connectMqtt();
+  setInterval(poll, POLL_MS);
+  window.addEventListener('resize', ()=>drawScope());
+})();
+</script>
+</body>
+</html>
